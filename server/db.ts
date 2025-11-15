@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { eq, desc, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, donations, InsertDonation } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,53 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function createDonation(data: InsertDonation) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const result = await db.insert(donations).values(data);
+  return result;
+}
+
+export async function getUserDonationStats(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const result = await db
+    .select({
+      totalAmount: sql<number>`COALESCE(SUM(${donations.amount}), 0)`,
+      totalCount: sql<number>`COUNT(*)`,
+    })
+    .from(donations)
+    .where(eq(donations.userId, userId));
+
+  return result[0] || { totalAmount: 0, totalCount: 0 };
+}
+
+export async function getAllDonations(limit: number = 50, offset: number = 0) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  return db
+    .select({
+      id: donations.id,
+      userName: users.name,
+      amount: donations.amount,
+      message: donations.message,
+      status: donations.status,
+      createdAt: donations.createdAt,
+    })
+    .from(donations)
+    .innerJoin(users, eq(donations.userId, users.id))
+    .orderBy(desc(donations.createdAt))
+    .limit(limit)
+    .offset(offset);
+}
+
+
